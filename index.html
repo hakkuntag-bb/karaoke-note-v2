@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>カラオケ レパートリーメモ</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #f5f5f7;
+    }
+    h1 {
+      font-size: 22px;
+      margin-bottom: 12px;
+      text-align: center;
+      font-weight: 700;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 16px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+    }
+
+    .form-row label,
+    .search-box label,
+    .field label {
+      font-size: 14px;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .field {
+      flex: 1 1 120px;
+      min-width: 0;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 8px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: 1px solid #d0d0d5;
+      box-sizing: border-box;
+    }
+
+    button {
+      padding: 8px 12px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+    }
+    .primary { background: #4b7cf5; color: white; }
+    .secondary { background: #e5e5ea; color: #333; }
+    .danger { background: #ff3b30; color: white; }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .search-box {
+      margin: 14px 0;
+    }
+
+    .list-header {
+      margin-top: 16px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .list-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .list-count {
+      font-size: 13px;
+      color: #666;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    th, td {
+      padding: 8px;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+      word-break: break-word;
+    }
+    th { background: #fafafa; }
+
+    .empty {
+      text-align: center;
+      color: #777;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+
+    /* キー選択ボタン */
+    .key-selector {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .key-btn {
+      padding: 6px 10px;
+      font-size: 13px;
+      border-radius: 999px;
+      border: 1px solid #d0d0d5;
+      background: #fff;
+      cursor: pointer;
+    }
+    .key-btn.selected {
+      background: #4b7cf5;
+      color: #fff;
+      border-color: #4b7cf5;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>カラオケ レパートリーメモ</h1>
+
+    <!-- 入力フォーム -->
+    <div class="form-row">
+      <div class="field">
+        <label for="title">曲名</label>
+        <input id="title" type="text" placeholder="例: 花に亡霊" />
+      </div>
+      <div class="field">
+        <label for="artist">アーティスト名</label>
+        <input id="artist" type="text" placeholder="例: ヨルシカ" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>キー（タップして選択）</label>
+      <div class="key-selector" id="keySelector"></div>
+    </div>
+
+    <div class="actions" style="margin-top: 10px;">
+      <button class="primary" onclick="addSong()">登録</button>
+    </div>
+
+    <!-- 検索 -->
+    <div class="search-box">
+      <label for="search">検索（曲名 or アーティスト）</label>
+      <input id="search" type="text" placeholder="例: Lemon or 米津玄師" oninput="renderSongs()" />
+    </div>
+
+    <!-- 一覧ヘッダー -->
+    <div class="list-header">
+      <div class="list-title">レパートリー一覧</div>
+      <div class="list-count" id="songCount">0曲</div>
+    </div>
+
+    <!-- 一覧 -->
+    <div id="table-wrapper"></div>
+  </div>
+
+  <!-- 編集ダイアログ -->
+  <dialog id="editDialog">
+    <form method="dialog" style="min-width:260px;">
+      <h3>編集</h3>
+      <div class="field">
+        <label for="editTitle">曲名</label>
+        <input id="editTitle" type="text" />
+      </div>
+      <div class="field">
+        <label for="editArtist">アーティスト名</label>
+        <input id="editArtist" type="text" />
+      </div>
+      <div class="field">
+        <label>キー（タップして選択）</label>
+        <div class="key-selector" id="editKeySelector"></div>
+      </div>
+      <div class="actions" style="margin-top: 12px;">
+        <button class="secondary" value="cancel">キャンセル</button>
+        <button class="primary" value="save">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const STORAGE_KEY = "karaokeSongs";
+    const KEY_VALUES = [-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7];
+
+    let songs = [];
+    let editingIndex = null;
+    let selectedKey = "0";
+    let selectedEditKey = "0";
+
+    const editDialog = document.getElementById("editDialog");
+
+    function loadSongs() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      songs = raw ? JSON.parse(raw) : [];
+    }
+
+    function saveSongs() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(songs));
+    }
+
+    function buildKeySelector(containerId, getSelected, setSelected) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = "";
+
+      KEY_VALUES.forEach(k => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const label = k > 0 ? "+" + k : String(k);
+        btn.textContent = label;
+        btn.className = "key-btn";
+        btn.dataset.key = label;
+
+        if (label === getSelected()) {
+          btn.classList.add("selected");
+        }
+
+        btn.addEventListener("click", () => {
+          setSelected(label);
+          container.querySelectorAll(".key-btn").forEach(b => b.classList.remove("selected"));
+          btn.classList.add("selected");
+        });
+
+        container.appendChild(btn);
+      });
+    }
+
+    function initKeySelectors() {
+      buildKeySelector("keySelector", () => selectedKey, v => selectedKey = v);
+      buildKeySelector("editKeySelector", () => selectedEditKey, v => selectedEditKey = v);
+    }
+
+    function resetKeySelector() {
+      selectedKey = "0";
+      buildKeySelector("keySelector", () => selectedKey, v => selectedKey = v);
+    }
+
+    function addSong() {
+      const title = document.getElementById("title").value.trim();
+      const artist = document.getElementById("artist").value.trim();
+
+      if (!title) {
+        alert("曲名を入力してね");
+        return;
+      }
+
+      songs.push({ title, artist, key: selectedKey });
+      saveSongs();
+      clearForm();
+      renderSongs();
+    }
+
+    function clearForm() {
+      document.getElementById("title").value = "";
+      document.getElementById("artist").value = "";
+      resetKeySelector();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderSongs() {
+      const wrapper = document.getElementById("table-wrapper");
+      const search = document.getElementById("search").value.toLowerCase();
+      const countEl = document.getElementById("songCount");
+
+      const filtered = songs.filter(s =>
+        s.title.toLowerCase().includes(search) ||
+        s.artist.toLowerCase().includes(search)
+      );
+
+      countEl.textContent = filtered.length + "曲";
+
+      if (filtered.length === 0) {
+        wrapper.innerHTML = '<div class="empty">まだ登録されていないか、検索に一致する曲がないよ。</div>';
+        return;
+      }
+
+      let html = `
+        <table>
+          <thead>
+            <tr><th>曲名</th><th>アーティスト</th><th>キー</th><th></th></tr>
+          </thead>
+          <tbody>
+      `;
+
+      filtered.forEach(song => {
+        const idx = songs.indexOf(song);
+        html += `
+          <tr>
+            <td>${escapeHtml(song.title)}</td>
+            <td>${escapeHtml(song.artist)}</td>
+            <td>${escapeHtml(song.key)}</td>
+            <td style="text-align:right;">
+              <button class="secondary" onclick="openEdit(${idx})">編集</button>
+              <button class="danger" onclick="deleteSong(${idx})">削除</button>
+            </td>
+          </tr>
+        `;
+      });
+
+      html += "</tbody></table>";
+      wrapper.innerHTML = html;
+    }
+
+    function deleteSong(index) {
+      if (!confirm("この曲を削除する？")) return;
+      songs.splice(index, 1);
+      saveSongs();
+      renderSongs();
+    }
+
+    function openEdit(index) {
+      editingIndex = index;
+      const song = songs[index];
+
+      document.getElementById("editTitle").value = song.title;
+      document.getElementById("editArtist").value = song.artist;
+
+      // 編集用キーの初期値
+      selectedEditKey = song.key || "0";
+      buildKeySelector("editKeySelector", () => selectedEditKey, v => selectedEditKey = v);
+
+      editDialog.showModal();
+
+      // キーボードが勝手に出てこないようにフォーカスを外す
+      setTimeout(() => {
+        if (document.activeElement) {
+          document.activeElement.blur();
+        }
+      }, 10);
+    }
+
+    editDialog.addEventListener("close", () => {
+      if (editDialog.returnValue === "save" && editingIndex !== null) {
+        songs[editingIndex] = {
+          title: document.getElementById("editTitle").value.trim(),
+          artist: document.getElementById("editArtist").value.trim(),
+          key: selectedEditKey
+        };
+        saveSongs();
+        renderSongs();
+      }
+    });
+
+    loadSongs();
+    initKeySelectors();
+    renderSongs();
+  </script>
+</body>
+</html>
